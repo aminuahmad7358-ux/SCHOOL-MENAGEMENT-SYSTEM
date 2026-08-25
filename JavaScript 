@@ -1,0 +1,698 @@
+import React, { useState, useEffect, useCallback } from "react";
+import { Users, ClipboardCheck, GraduationCap, Wallet, Plus, X, Check, Ban, ChevronRight, Search, LogOut } from "lucide-react";
+
+// ---------------------------------------------------------------------------
+// Design tokens
+// Palette: ledger navy #1E2A44, paper #EDEAE0, ink #22242A,
+//          gold rule #C08A2E, pass green #3F7D58, fail clay #B3423B
+// Display: "Fraunces" (serif, characterful) — Body/UI: "IBM Plex Sans"
+// Data/mono: "IBM Plex Mono" for IDs, scores, dates
+// Signature: the "register" — a ruled ledger table with a rubber-stamp
+// grade/status badge, echoing a physical school report card.
+// ---------------------------------------------------------------------------
+
+const FONTS_LINK = "https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap";
+
+const uid = () => Math.random().toString(36).slice(2, 10);
+const todayISO = () => new Date().toISOString().slice(0, 10);
+
+const CLASSES = ["JSS 1", "JSS 2", "JSS 3", "SS 1", "SS 2", "SS 3"];
+const SUBJECTS = ["Mathematics", "English", "Basic Science", "Civic Education", "Computer Studies"];
+const TERMS = ["First Term", "Second Term", "Third Term"];
+
+function gradeFromScore(score) {
+  if (score >= 70) return { letter: "A", tone: "pass" };
+  if (score >= 60) return { letter: "B", tone: "pass" };
+  if (score >= 50) return { letter: "C", tone: "pass" };
+  if (score >= 40) return { letter: "D", tone: "warn" };
+  return { letter: "F", tone: "fail" };
+}
+
+const seedStudents = () => ([
+  { id: uid(), name: "Amina Yusuf", cls: "JSS 2", guardianPhone: "0803 000 0001" },
+  { id: uid(), name: "Chidi Okafor", cls: "JSS 2", guardianPhone: "0803 000 0002" },
+  { id: uid(), name: "Fatima Bello", cls: "SS 1", guardianPhone: "0803 000 0003" },
+  { id: uid(), name: "Tunde Adeyemi", cls: "SS 1", guardianPhone: "0803 000 0004" },
+]);
+
+function useSMSData() {
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        let result;
+        try {
+          result = await window.storage.get("sms-core", true);
+        } catch {
+          result = null;
+        }
+        if (result && result.value) {
+          setData(JSON.parse(result.value));
+        } else {
+          const initial = { students: seedStudents(), attendance: {}, grades: {}, fees: {} };
+          await window.storage.set("sms-core", JSON.stringify(initial), true);
+          setData(initial);
+        }
+      } catch (e) {
+        setError("Could not load register. Working from a blank one instead.");
+        setData({ students: seedStudents(), attendance: {}, grades: {}, fees: {} });
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, []);
+
+  const save = useCallback(async (next) => {
+    setData(next);
+    try {
+      await window.storage.set("sms-core", JSON.stringify(next), true);
+    } catch {
+      setError("Changes are showing but couldn't be saved — check your connection.");
+    }
+  }, []);
+
+  return { data, save, loading, error };
+}
+
+function Badge({ tone = "neutral", children }) {
+  const tones = {
+    pass: { bg: "#EAF3EC", fg: "#2C6B45", bd: "#BFDCC8" },
+    warn: { bg: "#FBF1DD", fg: "#8A6116", bd: "#EAD4A2" },
+    fail: { bg: "#FBEAE8", fg: "#9C332B", bd: "#EFC3BE" },
+    neutral: { bg: "#EDEAE0", fg: "#5B5647", bd: "#D9D3C2" },
+  };
+  const t = tones[tone] || tones.neutral;
+  return (
+    <span
+      style={{
+        background: t.bg, color: t.fg, border: `1px solid ${t.bd}`,
+        borderRadius: 3, padding: "2px 8px", fontSize: 12, fontWeight: 600,
+        fontFamily: "'IBM Plex Mono', monospace", letterSpacing: "0.02em",
+        display: "inline-block", transform: "rotate(-0.5deg)",
+      }}
+    >
+      {children}
+    </span>
+  );
+}
+
+function SectionHeader({ eyebrow, title, action }) {
+  return (
+    <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginBottom: 18, flexWrap: "wrap", gap: 12 }}>
+      <div>
+        <div style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 11, letterSpacing: "0.14em", textTransform: "uppercase", color: "#C08A2E", marginBottom: 4 }}>{eyebrow}</div>
+        <h2 style={{ fontFamily: "'Fraunces', serif", fontWeight: 600, fontSize: 26, color: "#1E2A44", margin: 0 }}>{title}</h2>
+      </div>
+      {action}
+    </div>
+  );
+}
+
+function Btn({ children, onClick, variant = "primary", type = "button", disabled, style }) {
+  const variants = {
+    primary: { bg: "#1E2A44", fg: "#EDEAE0", bd: "#1E2A44" },
+    gold: { bg: "#C08A2E", fg: "#1E2A44", bd: "#C08A2E" },
+    ghost: { bg: "transparent", fg: "#1E2A44", bd: "#C9C2AC" },
+    danger: { bg: "transparent", fg: "#9C332B", bd: "#E0BDB8" },
+  };
+  const v = variants[variant];
+  return (
+    <button
+      type={type}
+      onClick={onClick}
+      disabled={disabled}
+      style={{
+        background: v.bg, color: v.fg, border: `1px solid ${v.bd}`,
+        borderRadius: 4, padding: "8px 14px", fontSize: 13.5, fontWeight: 600,
+        fontFamily: "'IBM Plex Sans', sans-serif", cursor: disabled ? "default" : "pointer",
+        opacity: disabled ? 0.5 : 1, display: "inline-flex", alignItems: "center", gap: 6,
+        transition: "opacity 0.15s ease", ...style,
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
+function Field({ label, children }) {
+  return (
+    <label style={{ display: "flex", flexDirection: "column", gap: 5, fontSize: 12.5, color: "#5B5647", fontFamily: "'IBM Plex Sans', sans-serif" }}>
+      {label}
+      {children}
+    </label>
+  );
+}
+
+const inputStyle = {
+  border: "1px solid #C9C2AC", borderRadius: 4, padding: "8px 10px",
+  fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 14, color: "#22242A",
+  background: "#FBFAF6", outline: "none",
+};
+
+// ---------------------------------------------------------------------------
+
+function StudentsView({ data, save, role }) {
+  const [q, setQ] = useState("");
+  const [showAdd, setShowAdd] = useState(false);
+  const [form, setForm] = useState({ name: "", cls: CLASSES[0], guardianPhone: "" });
+
+  const filtered = data.students.filter(s =>
+    s.name.toLowerCase().includes(q.toLowerCase()) || s.cls.toLowerCase().includes(q.toLowerCase())
+  );
+
+  const addStudent = () => {
+    if (!form.name.trim()) return;
+    const next = { ...data, students: [...data.students, { id: uid(), ...form }] };
+    save(next);
+    setForm({ name: "", cls: CLASSES[0], guardianPhone: "" });
+    setShowAdd(false);
+  };
+
+  const removeStudent = (id) => {
+    const next = {
+      ...data,
+      students: data.students.filter(s => s.id !== id),
+    };
+    save(next);
+  };
+
+  return (
+    <div>
+      <SectionHeader
+        eyebrow="Register"
+        title="Students"
+        action={role === "admin" ? (
+          <Btn onClick={() => setShowAdd(v => !v)} variant="gold">
+            <Plus size={15} /> Enrol student
+          </Btn>
+        ) : null}
+      />
+
+      {showAdd && (
+        <div style={{ border: "1px solid #D9D3C2", borderRadius: 6, padding: 16, marginBottom: 20, background: "#F6F4EE", display: "grid", gridTemplateColumns: "1fr 1fr 1fr auto", gap: 12, alignItems: "end" }}>
+          <Field label="Full name">
+            <input style={inputStyle} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="e.g. Ngozi Eze" />
+          </Field>
+          <Field label="Class">
+            <select style={inputStyle} value={form.cls} onChange={e => setForm({ ...form, cls: e.target.value })}>
+              {CLASSES.map(c => <option key={c}>{c}</option>)}
+            </select>
+          </Field>
+          <Field label="Guardian phone">
+            <input style={inputStyle} value={form.guardianPhone} onChange={e => setForm({ ...form, guardianPhone: e.target.value })} placeholder="0803..." />
+          </Field>
+          <Btn onClick={addStudent} variant="primary">Save</Btn>
+        </div>
+      )}
+
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 14, border: "1px solid #D9D3C2", borderRadius: 4, padding: "7px 10px", background: "#FBFAF6", maxWidth: 320 }}>
+        <Search size={15} color="#8A8471" />
+        <input
+          value={q} onChange={e => setQ(e.target.value)}
+          placeholder="Search name or class"
+          style={{ border: "none", outline: "none", background: "transparent", fontSize: 13.5, fontFamily: "'IBM Plex Sans', sans-serif", width: "100%" }}
+        />
+      </div>
+
+      <div style={{ border: "1px solid #D9D3C2", borderRadius: 6, overflow: "hidden" }}>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 14 }}>
+          <thead>
+            <tr style={{ background: "#1E2A44" }}>
+              {["Name", "Class", "Guardian", ""].map(h => (
+                <th key={h} style={{ textAlign: "left", padding: "10px 14px", color: "#EDEAE0", fontWeight: 600, fontSize: 12, letterSpacing: "0.04em", textTransform: "uppercase" }}>{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.map((s, i) => (
+              <tr key={s.id} style={{ borderTop: "1px solid #E4E0D3", background: i % 2 ? "#FAF8F2" : "#FFFFFF" }}>
+                <td style={{ padding: "10px 14px", fontWeight: 600, color: "#1E2A44" }}>{s.name}</td>
+                <td style={{ padding: "10px 14px" }}>{s.cls}</td>
+                <td style={{ padding: "10px 14px", fontFamily: "'IBM Plex Mono', monospace", fontSize: 12.5, color: "#5B5647" }}>{s.guardianPhone || "—"}</td>
+                <td style={{ padding: "10px 14px", textAlign: "right" }}>
+                  {role === "admin" && (
+                    <button onClick={() => removeStudent(s.id)} title="Remove" style={{ background: "none", border: "none", cursor: "pointer", color: "#B3423B" }}>
+                      <X size={16} />
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+            {filtered.length === 0 && (
+              <tr><td colSpan={4} style={{ padding: 24, textAlign: "center", color: "#8A8471" }}>No students match that search.</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function AttendanceView({ data, save, role, currentStudentId }) {
+  const [date, setDate] = useState(todayISO());
+  const [cls, setCls] = useState(CLASSES[0]);
+
+  const dayRecord = data.attendance[date] || {};
+  const classStudents = data.students.filter(s => s.cls === cls);
+
+  const toggle = (studentId, status) => {
+    const next = {
+      ...data,
+      attendance: {
+        ...data.attendance,
+        [date]: { ...dayRecord, [studentId]: status },
+      },
+    };
+    save(next);
+  };
+
+  if (role === "student") {
+    const rows = Object.entries(data.attendance)
+      .map(([d, rec]) => ({ date: d, status: rec[currentStudentId] }))
+      .filter(r => r.status)
+      .sort((a, b) => b.date.localeCompare(a.date));
+    const present = rows.filter(r => r.status === "present").length;
+    return (
+      <div>
+        <SectionHeader eyebrow="Register" title="My Attendance" />
+        <div style={{ marginBottom: 16 }}>
+          <Badge tone={present / (rows.length || 1) >= 0.75 ? "pass" : "warn"}>
+            {rows.length ? `${present} / ${rows.length} days present` : "No attendance recorded yet"}
+          </Badge>
+        </div>
+        <div style={{ border: "1px solid #D9D3C2", borderRadius: 6, overflow: "hidden" }}>
+          {rows.map((r, i) => (
+            <div key={r.date} style={{ display: "flex", justifyContent: "space-between", padding: "10px 14px", borderTop: i ? "1px solid #E4E0D3" : "none", background: i % 2 ? "#FAF8F2" : "#fff", fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 14 }}>
+              <span style={{ fontFamily: "'IBM Plex Mono', monospace", color: "#5B5647" }}>{r.date}</span>
+              <Badge tone={r.status === "present" ? "pass" : "fail"}>{r.status}</Badge>
+            </div>
+          ))}
+          {rows.length === 0 && <div style={{ padding: 24, textAlign: "center", color: "#8A8471" }}>Nothing marked yet.</div>}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <SectionHeader eyebrow="Register" title="Attendance" />
+      <div style={{ display: "flex", gap: 12, marginBottom: 18, flexWrap: "wrap" }}>
+        <Field label="Date">
+          <input type="date" style={inputStyle} value={date} onChange={e => setDate(e.target.value)} />
+        </Field>
+        <Field label="Class">
+          <select style={inputStyle} value={cls} onChange={e => setCls(e.target.value)}>
+            {CLASSES.map(c => <option key={c}>{c}</option>)}
+          </select>
+        </Field>
+      </div>
+
+      <div style={{ border: "1px solid #D9D3C2", borderRadius: 6, overflow: "hidden" }}>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 14 }}>
+          <thead>
+            <tr style={{ background: "#1E2A44" }}>
+              <th style={{ textAlign: "left", padding: "10px 14px", color: "#EDEAE0", fontSize: 12, textTransform: "uppercase" }}>Name</th>
+              <th style={{ textAlign: "right", padding: "10px 14px", color: "#EDEAE0", fontSize: 12, textTransform: "uppercase" }}>Mark</th>
+            </tr>
+          </thead>
+          <tbody>
+            {classStudents.map((s, i) => {
+              const status = dayRecord[s.id];
+              return (
+                <tr key={s.id} style={{ borderTop: "1px solid #E4E0D3", background: i % 2 ? "#FAF8F2" : "#fff" }}>
+                  <td style={{ padding: "10px 14px", fontWeight: 600, color: "#1E2A44" }}>{s.name}</td>
+                  <td style={{ padding: "8px 14px", textAlign: "right" }}>
+                    <div style={{ display: "inline-flex", gap: 6 }}>
+                      <button onClick={() => toggle(s.id, "present")} title="Present"
+                        style={{ background: status === "present" ? "#3F7D58" : "transparent", color: status === "present" ? "#fff" : "#3F7D58", border: "1px solid #3F7D58", borderRadius: 4, padding: "5px 8px", cursor: "pointer" }}>
+                        <Check size={14} />
+                      </button>
+                      <button onClick={() => toggle(s.id, "absent")} title="Absent"
+                        style={{ background: status === "absent" ? "#B3423B" : "transparent", color: status === "absent" ? "#fff" : "#B3423B", border: "1px solid #B3423B", borderRadius: 4, padding: "5px 8px", cursor: "pointer" }}>
+                        <Ban size={14} />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+            {classStudents.length === 0 && (
+              <tr><td colSpan={2} style={{ padding: 24, textAlign: "center", color: "#8A8471" }}>No students enrolled in {cls}.</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function GradesView({ data, save, role, currentStudentId }) {
+  const [studentId, setStudentId] = useState(data.students[0]?.id || "");
+  const [subject, setSubject] = useState(SUBJECTS[0]);
+  const [term, setTerm] = useState(TERMS[0]);
+  const [score, setScore] = useState("");
+
+  const addGrade = () => {
+    const n = Number(score);
+    if (!studentId || Number.isNaN(n) || n < 0 || n > 100) return;
+    const existing = data.grades[studentId] || [];
+    const withoutDup = existing.filter(g => !(g.subject === subject && g.term === term));
+    const next = {
+      ...data,
+      grades: { ...data.grades, [studentId]: [...withoutDup, { subject, term, score: n }] },
+    };
+    save(next);
+    setScore("");
+  };
+
+  if (role === "student") {
+    const myGrades = data.grades[currentStudentId] || [];
+    return (
+      <div>
+        <SectionHeader eyebrow="Report Card" title="My Grades" />
+        <div style={{ border: "1px solid #D9D3C2", borderRadius: 6, overflow: "hidden" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 14 }}>
+            <thead>
+              <tr style={{ background: "#1E2A44" }}>
+                {["Subject", "Term", "Score", "Grade"].map(h => (
+                  <th key={h} style={{ textAlign: "left", padding: "10px 14px", color: "#EDEAE0", fontSize: 12, textTransform: "uppercase" }}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {myGrades.map((g, i) => {
+                const gr = gradeFromScore(g.score);
+                return (
+                  <tr key={i} style={{ borderTop: "1px solid #E4E0D3", background: i % 2 ? "#FAF8F2" : "#fff" }}>
+                    <td style={{ padding: "10px 14px", fontWeight: 600, color: "#1E2A44" }}>{g.subject}</td>
+                    <td style={{ padding: "10px 14px" }}>{g.term}</td>
+                    <td style={{ padding: "10px 14px", fontFamily: "'IBM Plex Mono', monospace" }}>{g.score}</td>
+                    <td style={{ padding: "10px 14px" }}><Badge tone={gr.tone}>{gr.letter}</Badge></td>
+                  </tr>
+                );
+              })}
+              {myGrades.length === 0 && <tr><td colSpan={4} style={{ padding: 24, textAlign: "center", color: "#8A8471" }}>No grades recorded yet.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <SectionHeader eyebrow="Report Card" title="Grades" />
+      <div style={{ border: "1px solid #D9D3C2", borderRadius: 6, padding: 16, marginBottom: 20, background: "#F6F4EE", display: "grid", gridTemplateColumns: "1.4fr 1fr 1fr 0.7fr auto", gap: 12, alignItems: "end" }}>
+        <Field label="Student">
+          <select style={inputStyle} value={studentId} onChange={e => setStudentId(e.target.value)}>
+            {data.students.map(s => <option key={s.id} value={s.id}>{s.name} — {s.cls}</option>)}
+          </select>
+        </Field>
+        <Field label="Subject">
+          <select style={inputStyle} value={subject} onChange={e => setSubject(e.target.value)}>
+            {SUBJECTS.map(s => <option key={s}>{s}</option>)}
+          </select>
+        </Field>
+        <Field label="Term">
+          <select style={inputStyle} value={term} onChange={e => setTerm(e.target.value)}>
+            {TERMS.map(t => <option key={t}>{t}</option>)}
+          </select>
+        </Field>
+        <Field label="Score">
+          <input style={inputStyle} value={score} onChange={e => setScore(e.target.value)} placeholder="0–100" />
+        </Field>
+        <Btn onClick={addGrade} variant="primary">Record</Btn>
+      </div>
+
+      <div style={{ border: "1px solid #D9D3C2", borderRadius: 6, overflow: "hidden" }}>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 14 }}>
+          <thead>
+            <tr style={{ background: "#1E2A44" }}>
+              {["Student", "Subject", "Term", "Score", "Grade"].map(h => (
+                <th key={h} style={{ textAlign: "left", padding: "10px 14px", color: "#EDEAA0", fontSize: 12, textTransform: "uppercase", color: "#EDEAE0" }}>{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {data.students.flatMap(s => (data.grades[s.id] || []).map((g, gi) => ({ s, g, key: s.id + gi }))).map(({ s, g, key }, i) => {
+              const gr = gradeFromScore(g.score);
+              return (
+                <tr key={key} style={{ borderTop: "1px solid #E4E0D3", background: i % 2 ? "#FAF8F2" : "#fff" }}>
+                  <td style={{ padding: "10px 14px", fontWeight: 600, color: "#1E2A44" }}>{s.name}</td>
+                  <td style={{ padding: "10px 14px" }}>{g.subject}</td>
+                  <td style={{ padding: "10px 14px" }}>{g.term}</td>
+                  <td style={{ padding: "10px 14px", fontFamily: "'IBM Plex Mono', monospace" }}>{g.score}</td>
+                  <td style={{ padding: "10px 14px" }}><Badge tone={gr.tone}>{gr.letter}</Badge></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function FeesView({ data, save, role, currentStudentId }) {
+  const [studentId, setStudentId] = useState(data.students[0]?.id || "");
+  const [term, setTerm] = useState(TERMS[0]);
+  const [amount, setAmount] = useState("");
+
+  const setStatus = (sid, term, status, amt) => {
+    const key = `${sid}__${term}`;
+    const next = { ...data, fees: { ...data.fees, [key]: { status, amount: amt } } };
+    save(next);
+  };
+
+  const markPaid = () => {
+    if (!studentId) return;
+    setStatus(studentId, term, "paid", amount || "—");
+    setAmount("");
+  };
+
+  if (role === "student") {
+    const rows = TERMS.map(t => {
+      const rec = data.fees[`${currentStudentId}__${t}`];
+      return { term: t, status: rec?.status || "unpaid", amount: rec?.amount };
+    });
+    return (
+      <div>
+        <SectionHeader eyebrow="Bursary" title="My Fees" />
+        <div style={{ border: "1px solid #D9D3C2", borderRadius: 6, overflow: "hidden" }}>
+          {rows.map((r, i) => (
+            <div key={r.term} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 14px", borderTop: i ? "1px solid #E4E0D3" : "none", background: i % 2 ? "#FAF8F2" : "#fff" }}>
+              <div>
+                <div style={{ fontWeight: 600, color: "#1E2A44" }}>{r.term}</div>
+                {r.amount && <div style={{ fontSize: 12.5, color: "#5B5647", fontFamily: "'IBM Plex Mono', monospace" }}>₦{r.amount}</div>}
+              </div>
+              <Badge tone={r.status === "paid" ? "pass" : "fail"}>{r.status}</Badge>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <SectionHeader eyebrow="Bursary" title="Fees" />
+      <div style={{ border: "1px solid #D9D3C2", borderRadius: 6, padding: 16, marginBottom: 20, background: "#F6F4EE", display: "grid", gridTemplateColumns: "1.4fr 1fr 1fr auto", gap: 12, alignItems: "end" }}>
+        <Field label="Student">
+          <select style={inputStyle} value={studentId} onChange={e => setStudentId(e.target.value)}>
+            {data.students.map(s => <option key={s.id} value={s.id}>{s.name} — {s.cls}</option>)}
+          </select>
+        </Field>
+        <Field label="Term">
+          <select style={inputStyle} value={term} onChange={e => setTerm(e.target.value)}>
+            {TERMS.map(t => <option key={t}>{t}</option>)}
+          </select>
+        </Field>
+        <Field label="Amount (₦)">
+          <input style={inputStyle} value={amount} onChange={e => setAmount(e.target.value)} placeholder="50000" />
+        </Field>
+        <Btn onClick={markPaid} variant="gold">Mark paid</Btn>
+      </div>
+
+      <div style={{ border: "1px solid #D9D3C2", borderRadius: 6, overflow: "hidden" }}>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 14 }}>
+          <thead>
+            <tr style={{ background: "#1E2A44" }}>
+              {["Student", "Term", "Amount", "Status", ""].map(h => (
+                <th key={h} style={{ textAlign: "left", padding: "10px 14px", color: "#EDEAE0", fontSize: 12, textTransform: "uppercase" }}>{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {data.students.flatMap(s => TERMS.map(t => {
+              const rec = data.fees[`${s.id}__${t}`];
+              return { s, t, rec };
+            })).filter(r => r.rec).map(({ s, t, rec }, i) => (
+              <tr key={s.id + t} style={{ borderTop: "1px solid #E4E0D3", background: i % 2 ? "#FAF8F2" : "#fff" }}>
+                <td style={{ padding: "10px 14px", fontWeight: 600, color: "#1E2A44" }}>{s.name}</td>
+                <td style={{ padding: "10px 14px" }}>{t}</td>
+                <td style={{ padding: "10px 14px", fontFamily: "'IBM Plex Mono', monospace" }}>₦{rec.amount}</td>
+                <td style={{ padding: "10px 14px" }}><Badge tone={rec.status === "paid" ? "pass" : "fail"}>{rec.status}</Badge></td>
+                <td style={{ padding: "10px 14px", textAlign: "right" }}>
+                  <button onClick={() => setStatus(s.id, t, "unpaid", rec.amount)} style={{ background: "none", border: "none", color: "#8A8471", cursor: "pointer", fontSize: 12 }}>reset</button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+export default function App() {
+  const { data, save, loading, error } = useSMSData();
+  const [role, setRole] = useState(null);
+  const [tab, setTab] = useState("students");
+  const [studentId, setStudentId] = useState(null);
+
+  useEffect(() => {
+    const link = document.createElement("link");
+    link.rel = "stylesheet"; link.href = FONTS_LINK;
+    document.head.appendChild(link);
+    return () => document.head.removeChild(link);
+  }, []);
+
+  if (loading || !data) {
+    return (
+      <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "#EDEAE0", fontFamily: "'IBM Plex Sans', sans-serif", color: "#5B5647" }}>
+        Opening the register…
+      </div>
+    );
+  }
+
+  if (!role) {
+    return (
+      <div style={{ minHeight: "100vh", background: "#1E2A44", display: "flex", alignItems: "center", justifyContent: "center", padding: 20, fontFamily: "'IBM Plex Sans', sans-serif" }}>
+        <div style={{ background: "#EDEAE0", borderRadius: 8, padding: 40, width: "100%", maxWidth: 420, boxShadow: "0 20px 60px rgba(0,0,0,0.35)" }}>
+          <div style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 11, letterSpacing: "0.16em", textTransform: "uppercase", color: "#C08A2E", marginBottom: 6 }}>Register • Est. 2026</div>
+          <h1 style={{ fontFamily: "'Fraunces', serif", fontWeight: 700, fontSize: 32, color: "#1E2A44", margin: "0 0 6px" }}>Greenwood School</h1>
+          <p style={{ color: "#5B5647", fontSize: 14, marginBottom: 28, lineHeight: 1.5 }}>Choose how you're signing the register today.</p>
+
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            {[
+              { key: "admin", label: "Administrator", desc: "Manage students, fees, and records" },
+              { key: "teacher", label: "Teacher", desc: "Mark attendance, record grades" },
+              { key: "student", label: "Student", desc: "View my attendance, grades, fees" },
+            ].map(r => (
+              <button
+                key={r.key}
+                onClick={() => {
+                  setRole(r.key);
+                  setTab(r.key === "student" ? "attendance" : "students");
+                  if (r.key === "student") setStudentId(data.students[0]?.id || null);
+                }}
+                style={{
+                  textAlign: "left", background: "#FBFAF6", border: "1px solid #D9D3C2", borderRadius: 6,
+                  padding: "14px 16px", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center",
+                }}
+              >
+                <div>
+                  <div style={{ fontWeight: 600, color: "#1E2A44", fontSize: 15 }}>{r.label}</div>
+                  <div style={{ fontSize: 12.5, color: "#8A8471" }}>{r.desc}</div>
+                </div>
+                <ChevronRight size={18} color="#C08A2E" />
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (role === "student" && !studentId) {
+    return (
+      <div style={{ minHeight: "100vh", background: "#1E2A44", display: "flex", alignItems: "center", justifyContent: "center", padding: 20, fontFamily: "'IBM Plex Sans', sans-serif" }}>
+        <div style={{ background: "#EDEAE0", borderRadius: 8, padding: 32, width: "100%", maxWidth: 400 }}>
+          <h2 style={{ fontFamily: "'Fraunces', serif", color: "#1E2A44", marginTop: 0 }}>Who are you?</h2>
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            {data.students.map(s => (
+              <button key={s.id} onClick={() => setStudentId(s.id)} style={{ textAlign: "left", background: "#FBFAF6", border: "1px solid #D9D3C2", borderRadius: 6, padding: "10px 14px", cursor: "pointer" }}>
+                <div style={{ fontWeight: 600, color: "#1E2A44" }}>{s.name}</div>
+                <div style={{ fontSize: 12, color: "#8A8471" }}>{s.cls}</div>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const tabsByRole = {
+    admin: [
+      { key: "students", label: "Students", icon: Users },
+      { key: "attendance", label: "Attendance", icon: ClipboardCheck },
+      { key: "grades", label: "Grades", icon: GraduationCap },
+      { key: "fees", label: "Fees", icon: Wallet },
+    ],
+    teacher: [
+      { key: "students", label: "Students", icon: Users },
+      { key: "attendance", label: "Attendance", icon: ClipboardCheck },
+      { key: "grades", label: "Grades", icon: GraduationCap },
+    ],
+    student: [
+      { key: "attendance", label: "Attendance", icon: ClipboardCheck },
+      { key: "grades", label: "Grades", icon: GraduationCap },
+      { key: "fees", label: "Fees", icon: Wallet },
+    ],
+  };
+  const tabs = tabsByRole[role];
+  const me = role === "student" ? data.students.find(s => s.id === studentId) : null;
+
+  return (
+    <div style={{ minHeight: "100vh", background: "#F6F4EE", fontFamily: "'IBM Plex Sans', sans-serif", display: "flex" }}>
+      <aside style={{ width: 220, background: "#1E2A44", color: "#EDEAE0", padding: "24px 16px", display: "flex", flexDirection: "column", flexShrink: 0 }}>
+        <div style={{ marginBottom: 32 }}>
+          <div style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 10, letterSpacing: "0.14em", textTransform: "uppercase", color: "#C08A2E" }}>Register</div>
+          <div style={{ fontFamily: "'Fraunces', serif", fontWeight: 600, fontSize: 19 }}>Greenwood School</div>
+        </div>
+        <nav style={{ display: "flex", flexDirection: "column", gap: 4, flex: 1 }}>
+          {tabs.map(t => {
+            const Icon = t.icon;
+            const active = tab === t.key;
+            return (
+              <button key={t.key} onClick={() => setTab(t.key)}
+                style={{
+                  display: "flex", alignItems: "center", gap: 10, padding: "9px 12px", borderRadius: 5,
+                  background: active ? "#C08A2E" : "transparent", color: active ? "#1E2A44" : "#EDEAE0",
+                  border: "none", cursor: "pointer", fontSize: 14, fontWeight: active ? 600 : 500, textAlign: "left",
+                }}>
+                <Icon size={16} /> {t.label}
+              </button>
+            );
+          })}
+        </nav>
+        <div style={{ borderTop: "1px solid rgba(237,234,224,0.15)", paddingTop: 14, marginTop: 14 }}>
+          <div style={{ fontSize: 12, color: "#B9B49F", marginBottom: 8 }}>
+            {role === "student" ? me?.name : role.charAt(0).toUpperCase() + role.slice(1)}
+          </div>
+          <button onClick={() => { setRole(null); setStudentId(null); }} style={{ display: "flex", alignItems: "center", gap: 6, background: "none", border: "none", color: "#EDEAE0", cursor: "pointer", fontSize: 13 }}>
+            <LogOut size={14} /> Switch role
+          </button>
+        </div>
+      </aside>
+
+      <main style={{ flex: 1, padding: "32px 40px", maxWidth: 1000 }}>
+        {error && (
+          <div style={{ background: "#FBEAE8", border: "1px solid #EFC3BE", color: "#9C332B", borderRadius: 6, padding: "10px 14px", fontSize: 13, marginBottom: 20 }}>
+            {error}
+          </div>
+        )}
+        {tab === "students" && <StudentsView data={data} save={save} role={role} />}
+        {tab === "attendance" && <AttendanceView data={data} save={save} role={role} currentStudentId={studentId} />}
+        {tab === "grades" && <GradesView data={data} save={save} role={role} currentStudentId={studentId} />}
+        {tab === "fees" && <FeesView data={data} save={save} role={role} currentStudentId={studentId} />}
+      </main>
+    </div>
+  );
+}
+p
