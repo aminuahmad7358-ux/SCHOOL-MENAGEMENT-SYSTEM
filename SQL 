@@ -1,0 +1,50 @@
+CREATE DATABASE school_management;
+USE school_management;
+
+CREATE TABLE users (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    username VARCHAR(100) UNIQUE NOT NULL,
+    password VARCHAR(255) NOT NULL,
+    role ENUM('admin','teacher','student') DEFAULT 'admin'
+);
+
+INSERT INTO users (username, password, role)
+VALUES ('admin', MD5('admin123'), 'admin');
+
+CREATE TABLE students (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    admission_no VARCHAR(50) UNIQUE NOT NULL,
+    name VARCHAR(150) NOT NULL,
+    gender VARCHAR(20),
+    class VARCHAR(50),
+    parent_name VARCHAR(150),
+    phone VARCHAR(30),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE subjects (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    subject_name VARCHAR(100) NOT NULL
+);
+
+CREATE TABLE results (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    student_id INT NOT NULL,
+    subject_id INT NOT NULL,
+    ca1 DECIMAL(5,2) DEFAULT 0,
+    ca2 DECIMAL(5,2) DEFAULT 0,
+    exam DECIMAL(5,2) DEFAULT 0,
+    total DECIMAL(5,2) DEFAULT 0,
+    grade VARCHAR(5),
+    remark VARCHAR(50),
+    FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE,
+    FOREIGN KEY (subject_id) REFERENCES subjects(id) ON DELETE CASCADE
+);
+
+INSERT INTO subjects (subject_name) VALUES
+('Mathematics'),
+('English Language'),
+('Physics'),
+('Chemistry'),
+('Biology'),
+('Computer Science');
